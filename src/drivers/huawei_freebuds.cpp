@@ -81,11 +81,14 @@ void Apply(DeviceStatus& s, const huawei_freebuds::Battery& b) {
 
 // Called once per poll with ALL currently connected Classic FreeBuds 6 addresses.
 // The gate is cleared even for an empty list; disconnect/reconnect gets a fresh session.
+namespace { bt_session::Gate<huawei_freebuds::Battery> g_huaweiGate; }
+
+bool HuaweiFreeBudsName(const std::wstring& name) {
+    return huawei_freebuds::Matches(name);
+}
 void KeepHuaweiFreeBuds(const std::vector<std::uint64_t>& connected) {
-    extern bt_session::Gate<huawei_freebuds::Battery> g_huaweiGate;
     g_huaweiGate.Keep(connected);
 }
-bt_session::Gate<huawei_freebuds::Battery> g_huaweiGate;
 
 bool ReadHuaweiFreeBuds(std::uint64_t addr, DeviceStatus& s) {
     if (!addr || !huawei_freebuds::Matches(s.name) || !s.connected) return false;
