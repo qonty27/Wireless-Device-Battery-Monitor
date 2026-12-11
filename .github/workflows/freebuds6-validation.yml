@@ -38,3 +38,10 @@ jobs:
           cmake -S . -B build-freebuds6 -G Ninja -DWB_BUILD_WINDOWS=ON -DWB_BUILD_LINUX=OFF -DWB_BUILD_TESTS=ON
           cmake --build build-freebuds6 --parallel 2
           ctest --test-dir build-freebuds6 --output-on-failure
+      - name: Publish test Windows executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: BatteryHub-FreeBuds6-Windows
+          path: build-freebuds6/src/windows/BatteryHub.exe
+          if-no-files-found: error
+          retention-days: 14
