@@ -1,0 +1,40 @@
+name: FreeBuds 6 branch validation
+on:
+  push:
+    branches:
+      - feature/huawei-freebuds6
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  parser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile and execute portable FreeBuds 6 regression tests
+        run: |
+          g++ -std=c++17 -O2 -Wall -Wextra -Werror tests/huawei_freebuds_protocol_test.cpp -o /tmp/freebuds6-test
+          /tmp/freebuds6-test
+          g++ -std=c++17 -O2 -Wall -Wextra -Werror tests/bt_session_gate_test.cpp -o /tmp/bt-gate-test
+          /tmp/bt-gate-test
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+      - name: Build Windows application
+        shell: msys2 {0}
+        run: |
+          cmake -S . -B build-freebuds6 -G Ninja -DWB_BUILD_WINDOWS=ON -DWB_BUILD_LINUX=OFF -DWB_BUILD_TESTS=ON
+          cmake --build build-freebuds6 --parallel 2
+          ctest --test-dir build-freebuds6 --output-on-failure
