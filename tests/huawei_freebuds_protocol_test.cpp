@@ -46,7 +46,10 @@ int main() {
     frame = Frame(9,90,80,65);
     assert(!FindBattery(frame.data(),frame.size(),b));
     frame = Frame(8,90,80,65);
-    frame[7] = 4; // malformed TLV length
+    frame[7] = 4; // malformed TLV length with a valid CRC
+    { auto crc = Crc(frame.data(), frame.size()-2);
+      frame[frame.size()-2] = static_cast<std::uint8_t>(crc >> 8);
+      frame.back() = static_cast<std::uint8_t>(crc); }
     assert(!FindBattery(frame.data(),frame.size(),b));
     // The existing gate must invalidate stale data after failure or disconnect.
     bt_session::Gate<Battery> gate;
