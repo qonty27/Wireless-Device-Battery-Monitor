@@ -1,0 +1,37 @@
+name: Adaptive layout preview
+on:
+  push:
+    branches: [build/layout-c36f95a]
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: msys2/setup-msys2@ec48f7c5447b3140e2b088413ae3a55687bccb6e
+        with:
+          msystem: MINGW64
+          install: mingw-w64-x86_64-gcc make
+      - name: Build Windows x64
+        shell: msys2 {0}
+        run: make -j2 VERSION=1.1.5 CHANNEL=dev
+      - name: Check Russian and French translations inside the executable
+        shell: python {0}
+        run: |
+          from pathlib import Path
+          import hashlib
+          exe = Path("BatteryHub.exe").read_bytes()
+          for lang in ("ru", "fr", "_template"):
+              data = Path("lang", lang + ".txt").read_bytes()
+              assert data in exe, lang
+              print(lang, "embedded", len(data))
+          print("SHA256", hashlib.sha256(exe).hexdigest())
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: BatteryHub-layout-ru-x64-c36f95a
+          path: BatteryHub.exe
+          if-no-files-found: error
+          retention-days: 7
