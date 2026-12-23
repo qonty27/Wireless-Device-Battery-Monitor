@@ -621,30 +621,45 @@ constexpr int kBugHeight = 548, kRequestHeight = 576;  // client heights at 96 D
 
 void CreateBugControls() {
     const int L = 16, W = 428;
-    Add(L"STATIC",
-        T(L"Something not working right? Tell us what happened. Nothing personal is sent unless you type it, and you see "
-          L"exactly what is sent below."),
-        0, -1, L, 12, W, 40);
-    Add(L"STATIC", T(L"What happened?"), 0, -1, L, 58, W, 18);
-    HWND summary = Add(WC_EDITW, L"", ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN | WS_VSCROLL | WS_TABSTOP, IDC_SUMMARY, L, 76, W, 64,
+    const wchar_t* intro = T(L"Something not working right? Tell us what happened. Nothing personal is sent unless you type it, and you see "
+                             L"exactly what is sent below.");
+    const wchar_t* diagnostics = T(L"Include diagnostic info (app version, Windows build, device list)");
+    // Use the controls' actual font and DPI. Borrow vertical space from the scrollable
+    // preview, keeping the action buttons visible even on short screens.
+    int introH = 40, diagH = 22;
+    if (HDC dc = GetDC(g_wnd)) {
+        HGDIOBJ old = SelectObject(dc, g_font);
+        const auto height = [&](const wchar_t* text, int width) {
+            RECT bounds{ 0, 0, S(width), 0 };
+            DrawTextW(dc, text, -1, &bounds, DT_CALCRECT | DT_WORDBREAK);
+            return MulDiv(bounds.bottom, 96, GetDpiForWindow(g_wnd)) + 4;
+        };
+        introH = std::clamp(height(intro, W), 40, 88);
+        diagH = std::clamp(height(diagnostics, W - 24), 22, 54);
+        SelectObject(dc, old);
+        ReleaseDC(g_wnd, dc);
+    }
+    const int extra = introH - 40, shift = extra + diagH - 22;
+    Add(L"STATIC", intro, 0, -1, L, 12, W, introH);
+    Add(L"STATIC", T(L"What happened?"), 0, -1, L, 58 + extra, W, 18);
+    HWND summary = Add(WC_EDITW, L"", ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN | WS_VSCROLL | WS_TABSTOP, IDC_SUMMARY, L, 76 + extra, W, 64,
                        WS_EX_CLIENTEDGE);
     SendMessageW(summary, EM_LIMITTEXT, 1000, 0);
-    Add(L"STATIC", T(L"Which device? (optional)"), 0, -1, L, 148, W, 18);
-    HWND dev = Add(WC_COMBOBOXW, L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, IDC_DEVICE, L, 166, W, 300);
+    Add(L"STATIC", T(L"Which device? (optional)"), 0, -1, L, 148 + extra, W, 18);
+    HWND dev = Add(WC_COMBOBOXW, L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, IDC_DEVICE, L, 166 + extra, W, 300);
     SendMessageW(dev, CB_ADDSTRING, 0, (LPARAM)T(L"Not about one device"));
     for (const auto& d : g_bugDevices) SendMessageW(dev, CB_ADDSTRING, 0, (LPARAM)d.name.c_str());
     for (const auto& n : g_bugUnsupported)
         SendMessageW(dev, CB_ADDSTRING, 0, (LPARAM)(n + L"  (" + T(L"no battery info") + L")").c_str());
     SendMessageW(dev, CB_SETCURSEL, 0, 0);
-    Add(L"STATIC", T(L"Steps to make it happen again (optional)"), 0, -1, L, 198, W, 18);
-    HWND steps = Add(WC_EDITW, L"", ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN | WS_VSCROLL | WS_TABSTOP, IDC_STEPS, L, 216, W, 50,
+    Add(L"STATIC", T(L"Steps to make it happen again (optional)"), 0, -1, L, 198 + extra, W, 18);
+    HWND steps = Add(WC_EDITW, L"", ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN | WS_VSCROLL | WS_TABSTOP, IDC_STEPS, L, 216 + extra, W, 50,
                      WS_EX_CLIENTEDGE);
     SendMessageW(steps, EM_LIMITTEXT, 1000, 0);
-    Add(WC_BUTTONW, T(L"Include diagnostic info (app version, Windows build, device list)"), BS_AUTOCHECKBOX | WS_TABSTOP, IDC_DIAG, L,
-        274, W, 22);
+    Add(WC_BUTTONW, diagnostics, BS_AUTOCHECKBOX | BS_MULTILINE | WS_TABSTOP, IDC_DIAG, L, 274 + extra, W, diagH);
     CheckDlgButton(g_wnd, IDC_DIAG, BST_CHECKED);
-    Add(L"STATIC", T(L"This is exactly what will be sent:"), 0, -1, L, 304, W, 18);
-    Add(WC_EDITW, L"", ES_MULTILINE | ES_READONLY | WS_VSCROLL | WS_TABSTOP, IDC_PREVIEW, L, 322, W, 130, WS_EX_CLIENTEDGE);
+    Add(L"STATIC", T(L"This is exactly what will be sent:"), 0, -1, L, 304 + shift, W, 18);
+    Add(WC_EDITW, L"", ES_MULTILINE | ES_READONLY | WS_VSCROLL | WS_TABSTOP, IDC_PREVIEW, L, 322 + shift, W, 130 - shift, WS_EX_CLIENTEDGE);
     Add(L"STATIC", T(L"Describe the problem, then click Send."), 0, IDC_STATUS, L, 460, W, 36);
     Add(WC_BUTTONW, T(L"Copy full report"), WS_TABSTOP, IDC_COPY, L, 504, 226, 28);
     Add(WC_BUTTONW, T(L"Send"), BS_DEFPUSHBUTTON | WS_TABSTOP, IDC_SEND, L + W - 186, 504, 90, 28);

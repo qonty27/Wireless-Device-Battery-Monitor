@@ -19,6 +19,7 @@ using kui::Fade;
 
 constexpr float kWide = 960, kTall = 660;
 constexpr float kNav = 220, kEdge = 24, kGap = 20, kList = 224;  // kNav: where a page starts
+constexpr float kPickGap = 8, kKeyGap = 12, kBtnGap = 8;
 constexpr float kPadX = 14, kLine = 40, kCtl = 32;               // of a row; kCtl: a button's or list's height
 enum : int { ID_NAV = 1, ID_REFRESH = 20, ID_GONE, ID_UNREAD, ID_NAME = 30, ID_DEVICE = 100, ID_ROW = 1000, ID_TEXT = 5000 };
 
@@ -80,7 +81,7 @@ public:
 
 protected:
     struct Pane { float x = 0, y = 0, w = 0, h = 0, at = 0, all = 0; };
-    struct Fit { float text = 0, ctl = 0, high = 0; bool below = false; };  // of a row: the label's width, the controls'
+    struct Fit { float text = 0, ctl = 0, pick = 0, high = 0; bool below = false; };  // of a row: the label's width, the controls'
 
     std::vector<Device> devices_;
     std::pair<int, int> counts_;
@@ -98,7 +99,7 @@ protected:
 
     float BtnWidth(const Canvas& c, const std::wstring& label) const { return c.Width(label, 13, Bold()) + 24; }
     float PickWidth(const Canvas& c, const Row& r, float w) const {
-        return std::max(88.0f, std::min(std::max(c.Width(Chosen(r), 13, 700), c.Width(Chosen(r), 13, 600)) + 48, w * 0.55f));
+        return std::max(88.0f, std::min(std::max(c.Width(Chosen(r), 13, 700), c.Width(Chosen(r), 13, 600)) + 48, w));
     }
     static std::wstring Chosen(const Row& r) {
         if (!r.value.empty()) return r.value;
@@ -114,14 +115,26 @@ protected:
         switch (r.kind) {
             case Row::Switch: f.ctl = pixel() ? 44.0f : 40.0f; break;
             case Row::Radio: f.ctl = pixel() ? 20.0f : 18.0f; break;
-            case Row::Pick: f.ctl = PickWidth(c, r, in); break;
+            case Row::Pick: break;  // Size the picker after reserving space for adjacent controls.
             case Row::Segments: for (const Option& o : r.options) f.ctl += c.Width(o.label, 13, 700) + 22; break;
             case Row::Colours: f.ctl = r.options.empty() ? 0 : BtnWidth(c, r.options.front().label) + 24 * (r.options.size() - 2) + 12 + 38; break;
             case Row::Name: f.ctl = 172; break;
             case Row::Plain: break;
         }
-        if (!r.keys.empty()) f.ctl += c.Width(r.keys, 12, Bold()) + 16 + (f.ctl > 0 ? 12 : 0);
-        for (const Push& b : r.buttons) f.ctl += BtnWidth(c, b.label) + (f.ctl > 0 ? 8 : 0);
+        float nextGap = f.ctl > 0 ? kBtnGap : 0;
+        if (!r.keys.empty()) {
+            f.ctl += c.Width(r.keys, 12, Bold()) + 16 + (f.ctl > 0 ? kKeyGap : 0);
+            nextGap = kKeyGap;
+        }
+        for (const Push& b : r.buttons) {
+            f.ctl += nextGap + BtnWidth(c, b.label);
+            nextGap = kBtnGap;
+        }
+        if (r.kind == Row::Pick) {
+            const float extra = f.ctl > 0 ? f.ctl + kPickGap : 0;
+            f.pick = PickWidth(c, r, in - extra);
+            f.ctl = extra + f.pick;
+        }
         if (f.ctl <= 0) gap = 0;
         const float need = r.label.empty() ? 0 : std::min(c.Width(r.label, 14, 400), 130.0f);
         f.below = r.kind != Row::Switch && r.kind != Row::Radio && !r.label.empty() && f.ctl + gap + need > in;
@@ -174,12 +187,12 @@ protected:
             }
             case Row::Radio: return;
             case Row::Pick: {
-                float dw = PickWidth(c, r, w - 2 * kPadX);
+                const float dw = f.pick;
                 const Row copy = r;
                 const int did = Id(nullptr);
                 acts_.back() = [this, copy, cx, top, dw] { Choose(copy, cx, top, dw); };
                 Drop(c, did, cx, top, dw, Chosen(r), r.label, r.enabled, kCtl);
-                cx += dw + 8;
+                cx += dw + kPickGap;
                 break;
             }
             case Row::Segments: {
@@ -229,15 +242,15 @@ protected:
                 // Windows draws the box itself, so it is only there while all of it can be seen.
                 if (top >= main_.y && top + kCtl <= main_.y + main_.h) PlaceEdit(name_, cx + 10, top, 152, kCtl), nameSeen_ = true;
                 else c.Text(TextOf(name_), cx + 10, top, 152, kCtl, 14, 600, t().fg);
-                cx += 172 + 8;
+                cx += 172 + kBtnGap;
                 break;
             }
             case Row::Plain: break;
         }
-        if (!r.keys.empty()) cx += Keycap(c, r.keys, cx, mid - 11, 22) + 12;
+        if (!r.keys.empty()) cx += Keycap(c, r.keys, cx, mid - 11, 22) + kKeyGap;
         for (const auto& b : r.buttons) {
             Small(c, cx, top, b);
-            cx += BtnWidth(c, b.label) + 8;
+            cx += BtnWidth(c, b.label) + kBtnGap;
         }
     }
 
@@ -275,23 +288,24 @@ protected:
         c.Box(x, p.y + (p.h - h) * p.at / (p.all - p.h), 3, h, 1.5f, t().track);
     }
 
-    void PaintNav(Canvas& c) {
+    void PaintNav(Canvas& c, float nav) {
+        const float width = nav - kEdge - 12;
         float y = y0 + 4;
         for (int i = 0; i < kPages; ++i, y += 38) {
             const int id = ID_NAV + i;
             const bool on = i == g_page;
             const float r = pixel() ? 10.0f : 8.0f;
-            if (on) c.Box(12, y, 184, 36, r, t().sel);
-            else if (hover == id) c.Box(12, y, 184, 36, r, Fade(t().fg, 0.08f));
+            if (on) c.Box(12, y, width, 36, r, t().sel);
+            else if (hover == id) c.Box(12, y, width, 36, r, Fade(t().fg, 0.08f));
             const kui::Col ink = on || hover == id ? t().fg : t().sub;
             c.Icon(kIcons[i], 22, y + 9, 18, ink);
-            c.Text(PageName(i), 50, y, 140, 36, 13, 600, ink);
-            FocusRing(c, id, 15, y + 3, 178, 30, 6);
-            Hot(id, 12, y, 184, 36, PageName(i), kwin::Role::Tab, true, on);
+            c.Text(PageName(i), 50, y, width - 44, 36, 13, 600, ink);
+            FocusRing(c, id, 15, y + 3, width - 6, 30, 6);
+            Hot(id, 12, y, width, 36, PageName(i), kwin::Role::Tab, true, on);
         }
         const std::wstring note = T(L"Changes apply right away.");
-        const float h = c.Para(note, 0, 0, 176, 12, 16, 400, 0);
-        if (H - 16 - h > y + 8) c.Para(note, 22, H - 16 - h, 176, 12, 16, 400, t().sub);
+        const float h = c.Para(note, 0, 0, width - 8, 12, 16, 400, 0);
+        if (H - 16 - h > y + 8) c.Para(note, 22, H - 16 - h, width - 8, 12, 16, 400, t().sub);
     }
 
     void PaintList(Canvas& c, float x, float y, float h) {
@@ -360,12 +374,16 @@ protected:
         texts_ = 0;
         nameSeen_ = false;
         const float right = W - kEdge, top = y0 + 46;
-        c.Text(PageName(g_page), kNav, y0 + 4, right - kNav, 28, 20, 700, t().fg, kui::Left, kui::Display);
-        PaintNav(c);
+        float nav = kNav;
+        for (int i = 0; i < kPages; ++i)
+            nav = std::max(nav, c.Width(PageName(i), 13, 600) + 82);
+        nav = std::min(nav, std::max(kNav, W * 0.32f));
+        c.Text(PageName(g_page), nav, y0 + 4, right - nav, 28, 20, 700, t().fg, kui::Left, kui::Display);
+        PaintNav(c, nav);
         main_.y = top, main_.h = H - top;
-        main_.x = kNav, main_.w = right - kNav;
+        main_.x = nav, main_.w = right - nav;
         if (g_page == kDevices) {
-            PaintList(c, kNav, top, H - top - 20);
+            PaintList(c, nav, top, H - top - 20);
             main_.x += kList + kGap, main_.w -= kList + kGap;
         }
         const Device* dev = nullptr;
@@ -383,6 +401,11 @@ protected:
             const bool two = !content_.right.empty();
             const auto groups = [&](float y, bool draw) {
                 if (!two) return PaintGroups(c, content_.left, x, y, w, draw);
+                if (half < 310) {
+                    const float first = PaintGroups(c, content_.left, x, y, w, draw);
+                    const float offset = first > 0 ? first + 16 : 0;
+                    return offset + PaintGroups(c, content_.right, x, y + offset, w, draw);
+                }
                 const float l = PaintGroups(c, content_.left, x, y, half, draw), r = PaintGroups(c, content_.right, x + half + kGap, y, half, draw);
                 return std::max(l, r);
             };
@@ -404,7 +427,7 @@ protected:
     }
 
     void Wheel(float by) override {
-        Pane& p = g_page == kDevices && mx >= list_.x && mx < kNav + kList ? list_ : main_;
+        Pane& p = g_page == kDevices && mx >= list_.x && mx < list_.x + list_.w + 6 ? list_ : main_;
         const float was = p.at;
         p.at += by;
         Limit(p);
