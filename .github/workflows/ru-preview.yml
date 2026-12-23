@@ -20,6 +20,8 @@ jobs:
         shell: msys2 {0}
         run: |
           set -e
+          test "$(git rev-parse HEAD)" = "7d1860bcc83334d84b7e0cca43378d6bd6c557fc"
+          git log -1 --oneline
           make -j2 VERSION=1.1.5 CHANNEL=dev
           grep -F 'Батарея почти разряжена' build/languages.txt
           grep -aFq 'Батарея почти разряжена' BatteryHub.exe
