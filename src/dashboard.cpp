@@ -240,11 +240,11 @@ private:
         return h;
     }
 
-    void Outcome(Canvas& c, float x, float y, float h, bool done) {
-        if (!done) { c.Text(T(L"Interrupted"), x, y, 0, h, 13, 600, t().warn); return; }
+    void Outcome(Canvas& c, float x, float y, float h, bool done, float width) {
+        if (!done) { c.Text(T(L"Interrupted"), x, y, width, h, 13, 600, t().warn); return; }
         if (pixel()) gear::Sprite(c, "check", x, y + h / 2 - 6, 13, { { 'a', t().good } });
         else c.Icon("check", x, y + h / 2 - 6.5f, 13, t().good, 3);
-        c.Text(T(L"Completed"), x + 18, y, 0, h, 13, 600, t().good);
+        c.Text(T(L"Completed"), x + 18, y, width - 18, h, 13, 600, t().good);
     }
 
     void Details(Canvas& c, float y) {
@@ -322,17 +322,19 @@ private:
             Hot(902, rx, ry, cw, 74, no, kwin::Role::Text);
             return;
         }
-        const float at[] = { rx + 16, rx + 90, rx + cw - 16 - 174, rx + cw - 16 - 100 };
+        const float statusX = rx + cw - 16 - 100;
+        const float durationW = std::clamp(c.Width(T(L"Duration"), 12, 400) + 8, 74.0f, 100.0f);
+        const float at[] = { rx + 16, rx + 90, statusX - durationW, statusX, statusX + 104 };
         const wchar_t* heads[] = { T(L"Date"), T(L"Start → End"), T(L"Duration"), T(L"Status") };
-        for (int i = 0; i < 4; ++i) c.Text(heads[i], at[i], ry + 38, 110, 18, 12, 400, t().sub);
+        for (int i = 0; i < 4; ++i) c.Text(heads[i], at[i], ry + 38, at[i + 1] - at[i] - 4, 18, 12, 400, t().sub);
         for (size_t i = 0; i < n; ++i) {
             const auto& q = list[i];
             const float top = ry + 61 + i * 23;
             const std::wstring day = When(q.startTime, L"%b %d"), range = std::to_wstring(q.startPercent) + L"% → " + std::to_wstring(q.endPercent) + L"%";
             c.Text(day, at[0], top, 70, 18, 13, 400, t().fg);
-            c.Text(range, at[1], top, 130, 18, 13, 600, t().fg);
+            c.Text(range, at[1], top, at[2] - at[1] - 4, 18, 13, 600, t().fg);
             c.Text(TF(L"{minutes} min", { { L"minutes", std::to_wstring(q.durationMinutes) } }), at[2], top, 70, 18, 13, 400, t().fg);
-            Outcome(c, at[3], top, 18, q.completed);
+            Outcome(c, at[3], top, 18, q.completed, 100);
             Hot(920 + (int)i, rx, top, cw, 18, day + L", " + range + L", " + (q.completed ? T(L"Completed") : T(L"Interrupted")), kwin::Role::Text);
         }
     }
@@ -393,8 +395,15 @@ private:
         }
     }
 
-    void Heads(Canvas& c, float y, const std::vector<std::pair<float, std::wstring>>& cols) {
-        for (const auto& [x, s] : cols) c.Text(s, x, y, 0, 18, 12, 700, t().sub);
+    // Bound each heading by the next column and start the rows below the tallest heading.
+    float Heads(Canvas& c, float y, const std::vector<std::pair<float, std::wstring>>& cols) {
+        float height = 18;
+        for (size_t i = 0; i < cols.size(); ++i) {
+            const auto& [x, label] = cols[i];
+            const float end = i + 1 < cols.size() ? cols[i + 1].first - 10 : W - 40;
+            height = std::max(height, c.Para(label, x, y, end - x, 12, 18, 700, t().sub));
+        }
+        return height + 14;
     }
     float Title(Canvas& c, float y, const std::wstring& a, const std::wstring& b) {
         c.Text(a, 24, y, W - 48, 26, 20, 700, t().fg);
@@ -425,9 +434,11 @@ private:
         c.Box(24, y, W - 48, nh, pixel() ? 12.0f : 10.0f, t().skyBg);
         c.Para(note, 38, y + 10, W - 76, 12, 17, 400, t().fg);
         y += nh + 14;
-        const float x0 = 40, right = W - 40, xk = x0 + 212, xl = xk + 102, xr = right - 292, xf = right - 120;
-        Heads(c, y, { { x0, T(L"Device") }, { xk, T(L"Category") }, { xl, T(L"Share of a day's drain") }, { xr, T(L"Drain rate") }, { xf, T(L"Est. full runtime") } });
-        y += 32;
+        const float x0 = 40, right = W - 40, xk = x0 + 212, xl = xk + 102;
+        // Leave at least 120 units for the graph, even at the minimum window width.
+        const float runtime = std::clamp(c.Width(T(L"Est. full runtime"), 12, 700) + 4, 120.0f, std::max(120.0f, right - xl - 304));
+        const float xf = right - runtime, xr = xf - 172;
+        y += Heads(c, y, { { x0, T(L"Device") }, { xk, T(L"Category") }, { xl, T(L"Share of a day's drain") }, { xr, T(L"Drain rate") }, { xf, T(L"Est. full runtime") } });
         std::vector<DeviceStatus> samples;
         samples.reserve(g_devices.size());
         for (const auto& device : g_devices) samples.push_back(device.sample);
@@ -446,7 +457,7 @@ private:
             // By the square root, so a mouse can still be seen beside a controller.
             Lane(c, xl, top + 25, xr - 12 - xl, 0, e.hasData && most > 0 ? 0.92f * (float)std::sqrt(e.percentPerDay / most) : 0, t().skyF, true);
             c.Text(e.rateText, xr, top, 164, 50, 13, 600, e.hasData ? t().sky : t().sub);
-            c.Text(e.hasData ? e.runtimeText : L"\u2013", xf, top, 120, 50, 13, 600, e.hasData ? t().good : t().sub);
+            c.Text(e.hasData ? e.runtimeText : L"\u2013", xf, top, runtime, 50, 13, 600, e.hasData ? t().good : t().sub);
             return e.name + L", " + kind + L", " + e.rateText + L", " + e.runtimeText;
         });
     }
@@ -473,9 +484,12 @@ private:
         const auto list = battery_intelligence::GetAllChargingHistory();
         if (list.empty()) { Empty(c, y, "bolt", T(L"No charging sessions recorded yet."), T(L"Plug in a device to record history.")); return; }
         y += Title(c, y, T(L"Charging Session History"), T(L"Locally recorded charging sessions across all wireless devices."));
-        const float x0 = 40, right = W - 40, xd = x0 + 142, xl = xd + 162, xo = right - 110, xt = xo - 82, xr = xt - 162;
-        Heads(c, y, { { x0, T(L"Date and time") }, { xd, T(L"Device") }, { xl, T(L"From and to") }, { xt, T(L"Duration") }, { xo, T(L"Outcome") } });
-        y += 32;
+        const float x0 = 40, right = W - 40, xd = x0 + 142, xl = xd + 162;
+        const float outcome = std::max({ c.Width(T(L"Outcome"), 12, 700), c.Width(T(L"Completed"), 13, 600) + 18,
+                                         c.Width(T(L"Interrupted"), 13, 600) });
+        const float xo = right - std::clamp(outcome + 4, 110.0f, 160.0f);
+        const float xt = xo - std::clamp(c.Width(T(L"Duration"), 12, 700) + 12, 82.0f, 120.0f), xr = xt - 162;
+        y += Heads(c, y, { { x0, T(L"Date and time") }, { xd, T(L"Device") }, { xl, T(L"From and to") }, { xt, T(L"Duration") }, { xo, T(L"Outcome") } });
         Rows(c, y, 46, 6, std::min<size_t>(list.size(), 100), [&](size_t i, float top) {
             const auto& s = list[i];
             const std::wstring when = When(s.startTime, L"%Y-%m-%d %H:%M");
@@ -485,8 +499,8 @@ private:
             c.Text(s.deviceName, xd, top, 150, 46, 13, 600, t().fg);
             Lane(c, xl, top + 23, xr - 12 - xl, s.startPercent / 100.0f, s.endPercent / 100.0f, s.completed ? t().goodF : t().warnF, false);
             c.Text(levels, xr, top, 150, 46, 13, 400, t().fg);
-            c.Text(mins, xt, top, 72, 46, 13, 400, t().fg);
-            Outcome(c, xo, top, 46, s.completed);
+            c.Text(mins, xt, top, xo - xt - 10, 46, 13, 400, t().fg);
+            Outcome(c, xo, top, 46, s.completed, right - xo);
             return when + L", " + s.deviceName + L", " + levels + L", " + mins + L", " + (s.completed ? T(L"Completed") : T(L"Interrupted"));
         });
     }
