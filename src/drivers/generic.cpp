@@ -352,7 +352,8 @@ void PollBluetooth(PollContext& ctx) {
             if (SetupDiGetDevicePropertyW(di, &dd, &kClassOfDevice, &t, (PBYTE)&cod, sizeof(cod), nullptr, 0) && t == DEVPROP_TYPE_UINT32)
                 containerCod[cid] = cod;
             std::wstring cat = FirstStringProp(di, &dd, DEVPKEY_DeviceContainer_Category);
-            if (!cat.empty()) containerCat[cid] = cat;
+            // A Classic node can report Unknown after the LE node identified the same device.
+            if (KindFromCategory(cat) != DeviceKind::Other) containerCat[cid] = cat;
             DEVPROP_BOOLEAN conn;
             if (SetupDiGetDevicePropertyW(di, &dd, &kIsConnected, &t, (PBYTE)&conn, sizeof(conn), nullptr, 0) &&
                 t == DEVPROP_TYPE_BOOLEAN) {
