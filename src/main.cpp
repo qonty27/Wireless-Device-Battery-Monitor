@@ -1621,7 +1621,8 @@ void UpdateWidget() {
         if (!Usable(*e, view) || ((!left || left->percent < 0) && (!right || right->percent < 0))) left = right = nullptr;
         const bool paired = g_earbudMode == earbud_display::Mode::PairAndCase;
         const BatteryComponent unknown;
-        if (paired && !offline && (left || right)) {
+        // A docked earbud may disappear while the other bud and case still report.
+        if (g_earbudMode != earbud_display::Mode::Single && !offline && (left || right)) {
             if (!left) left = &unknown;
             if (!right) right = &unknown;
         }
