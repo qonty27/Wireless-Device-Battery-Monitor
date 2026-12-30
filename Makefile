@@ -290,6 +290,8 @@ test: test-registered test-update-core test-update-win test-update-signature
 	./build/xenta_protocol_test.exe
 	$(CXX) -std=c++17 -O2 -Wall -Wextra tests/coarse_level_test.cpp -o build/coarse_level_test.exe
 	./build/coarse_level_test.exe
+	$(CXX) -std=c++17 -O2 -Wall -Wextra tests/earbud_display_test.cpp -o build/earbud_display_test.exe
+	./build/earbud_display_test.exe
 	$(CXX) -std=c++17 -O2 -Wall -Wextra tests/battery_sanity_test.cpp -o build/battery_sanity_test.exe
 	./build/battery_sanity_test.exe
 	$(CXX) $(CXXFLAGS) tests/playstation_ds4_usb_test.cpp src/drivers/playstation.cpp -o build/playstation_ds4_usb_test.exe

@@ -37,6 +37,7 @@
 #include "dashboard.h"
 #include "charge_estimate.h"
 #include "coarse_level.h"
+#include "earbud_display.h"
 #include "i18n.h"
 #include "json_output.h"
 #include "labels.h"
@@ -186,7 +187,7 @@ bool g_widgetBackground = false;  // draw a plate behind the taskbar text (trans
 bool g_showPercentSign = true;  // include '%' in taskbar battery labels (menu option)
 bool g_smallStrip = false;      // Classic: icons and numbers in the size of version 1.1.4 (option)
 bool g_showLevelBar = false;    // thin level bar under percentage in Icon style (option)
-bool g_splitEarbuds = true;     // earbuds that report both sides: one strip item per side, marked L / R (option)
+earbud_display::Mode g_earbudMode = earbud_display::Mode::Separate;
 widget::Style g_widgetStyle = widget::Style::Icon;  // "Battery style" on the taskbar; the fourth style, Tray, is !g_wantWidget
 bool g_connectionIcons = false;  // wireless mark for 2.4 GHz devices (menu option, PR #2277)
 bool g_makeRoom = true;      // step past other apps' taskbar widgets (menu option)
@@ -1610,14 +1611,20 @@ void UpdateWidget() {
             if (g_trackAwake) it.rows.push_back({ T(L"Awake time (rough)"), L"~" + Duration(c.awakeSec) });
         }
         if (view.readingTick) it.rows.push_back(FreshnessRow(view));
-        // Earbuds that report their parts: one item for each, with its own level. One out of reach stays as "?".
+        // Keep all reported parts in the hover card regardless of the strip layout.
         const BatteryComponent *left = nullptr, *right = nullptr, *box = nullptr;
         for (const auto& b : e->st.batteries) {
             if (b.name == L"Left") left = &b;
             if (b.name == L"Right") right = &b;
             if (b.name == L"Case" && b.percent >= 0) box = &b;
         }
-        if (!Usable(*e, view) || (left && left->percent < 0 && (!right || right->percent < 0))) left = right = nullptr;
+        if (!Usable(*e, view) || ((!left || left->percent < 0) && (!right || right->percent < 0))) left = right = nullptr;
+        const bool paired = g_earbudMode == earbud_display::Mode::PairAndCase;
+        const BatteryComponent unknown;
+        if (paired && !offline && (left || right)) {
+            if (!left) left = &unknown;
+            if (!right) right = &unknown;
+        }
         if (left && right) {
             it.icon = "buds";
             if (!offline) {
@@ -1625,12 +1632,11 @@ void UpdateWidget() {
                 if (box) it.buds.push_back({ "budCase", T(L"Case"), box->percent, box->charging });
             }
         }
-        if (g_splitEarbuds && !offline && left && right) {
-            for (const BatteryComponent* b : { left, right, box }) {
-                if (!b) continue;
+        if (g_earbudMode != earbud_display::Mode::Single && !offline && left && right) {
+            const auto addPart = [&](const BatteryComponent* b, const char* icon) {
                 WidgetItem side = it;
-                const bool isLeft = b == left;
-                side.icon = b == box ? "budCase" : isLeft ? "budL" : "budR";
+                side.icon = icon;
+                if (paired && b == box) side.iconFile.clear();
                 if (b->percent < 0) side.dim = true;
                 side.percent = b->percent;
                 side.text.clear();  // a level text or runtime estimate describes the pair, not this earbud
@@ -1641,7 +1647,15 @@ void UpdateWidget() {
                 side.label.clear();  // the glyph tells left, right and case apart
                 items.push_back(side);
                 g_stripKeys.push_back(e->st.key);
+            };
+            if (paired) {
+                const auto pair = earbud_display::Pair(*left, *right);
+                addPart(&pair, "buds");
+            } else {
+                addPart(left, "budL");
+                addPart(right, "budR");
             }
+            if (box) addPart(box, "budCase");
         } else {
             items.push_back(it);
             g_stripKeys.push_back(e->st.key);
@@ -3121,6 +3135,15 @@ std::vector<Group> UnreadGroups() {
 settings_window::Content LookPage() {
     settings_window::Content c;
     const bool strip = g_wantWidget;
+    using earbud_display::Mode;
+    const auto chooseEarbuds = [](Mode value) {
+        return [value] {
+            g_earbudMode = value;
+            const DWORD saved = static_cast<DWORD>(value);
+            RegSetKeyValueW(HKEY_CURRENT_USER, kSettingsKey, L"SplitEarbuds", REG_DWORD, &saved, sizeof(saved));
+            UpdateWidget();
+        };
+    };
     Group mode{ T(L"Battery style"), {}, L"" };
     const auto taskbar = [&](const wchar_t* label, widget::Style style) {
         mode.rows.push_back(RadioRow(T(label), strip && g_widgetStyle == style, [style] { SetWidgetStyle(style); SetMode(true); }));
@@ -3162,7 +3185,10 @@ settings_window::Content LookPage() {
         { T(L"On the taskbar"), {
             SwitchRow(T(L"Show percent sign (%)"), g_showPercentSign, [] { SetShowPercentSign(!g_showPercentSign); }, strip),
             SwitchRow(T(L"Show level bar under percentage"), g_showLevelBar, [] { SetShowLevelBar(!g_showLevelBar); }, strip && g_widgetStyle == widget::Style::Icon),
-            FlagRow(T(L"Show left and right earbuds separately"), g_splitEarbuds, L"SplitEarbuds", [] { UpdateWidget(); }, strip),
+            PickRow(T(L"Earbud batteries"), {
+                { T(L"Left, right and case"), g_earbudMode == Mode::Separate, chooseEarbuds(Mode::Separate) },
+                { T(L"Earbuds and case"), g_earbudMode == Mode::PairAndCase, chooseEarbuds(Mode::PairAndCase) },
+                { T(L"Earbuds only"), g_earbudMode == Mode::Single, chooseEarbuds(Mode::Single) } }, strip),
             SwitchRow(T(L"Show connection icons (2.4 GHz, Bluetooth, USB)"), g_connectionIcons, [] { SetConnectionIcons(!g_connectionIcons); }, strip),
             FlagRow(T(L"Animate charging devices"), g_animateCharging, L"AnimateCharging", [] { widget::SetAnimateCharging(g_animateCharging); }, strip),
             FlagRow(T(L"Show estimated time instead of % (when available)"), g_runtimeWidget, L"EstimatedRuntimeInWidget", [] { UpdateWidget(); }, strip),
@@ -4523,7 +4549,11 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR cmdLine, int) {
     g_showLevelBar = LoadShowLevelBar();
     g_smallStrip = LoadBoolSetting(L"SmallTaskbarIcons", false);
     widget::SetSmall(g_smallStrip);
-    g_splitEarbuds = LoadBoolSetting(L"SplitEarbuds", true);
+    {
+        DWORD mode = 1, size = sizeof(mode);
+        if (RegGetValueW(HKEY_CURRENT_USER, kSettingsKey, L"SplitEarbuds", RRF_RT_REG_DWORD, nullptr, &mode, &size) == ERROR_SUCCESS)
+            g_earbudMode = earbud_display::FromSetting(mode);
+    }
     widget::SetShowLevelBar(g_showLevelBar);
     g_connectionIcons = LoadConnectionIcons();
     widget::SetConnectionIcons(g_connectionIcons);
