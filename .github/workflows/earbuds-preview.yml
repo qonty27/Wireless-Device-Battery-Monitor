@@ -1,0 +1,31 @@
+name: FreeBuds driver preview
+on:
+  push:
+    branches: [build/freebuds-053f732]
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: msys2/setup-msys2@ec48f7c5447b3140e2b088413ae3a55687bccb6e
+        with:
+          msystem: MINGW64
+          install: mingw-w64-x86_64-gcc make
+      - name: Build Windows x64
+        shell: msys2 {0}
+        run: |
+          g++ -std=c++17 -Wall -Wextra tests/battery_state_test.cpp -o check-state.exe
+          ./check-state.exe
+          g++ -std=c++17 -Wall -Wextra -DNDEBUG tests/huawei_freebuds_protocol_test.cpp -o check-huawei.exe
+          ./check-huawei.exe
+          make -j3 VERSION=1.1.5 CHANNEL=test
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: BatteryHub-freebuds-x64-053f732
+          path: BatteryHub.exe
+          if-no-files-found: error
+          retention-days: 7
