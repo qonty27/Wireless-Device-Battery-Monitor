@@ -1,7 +1,7 @@
 name: Earbuds preview
 on:
   push:
-    branches: [build/earbuds-262f1fa]
+    branches: [build/freebuds-eab688e]
 permissions:
   contents: read
 jobs:
@@ -20,6 +20,8 @@ jobs:
         run: |
           g++ -std=c++17 -Wall -Wextra -DNDEBUG tests/earbud_display_test.cpp -o check-earbuds.exe
           ./check-earbuds.exe
+          g++ -std=c++17 -Wall -Wextra -DNDEBUG tests/huawei_freebuds_protocol_test.cpp -o check-huawei.exe
+          ./check-huawei.exe
           make -j3 VERSION=1.1.5 CHANNEL=test
       - name: Check Russian and French translations inside the executable
         shell: python {0}
@@ -34,7 +36,7 @@ jobs:
           print("SHA256", hashlib.sha256(exe).hexdigest())
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: BatteryHub-earbuds-ru-x64-262f1fa
+          name: BatteryHub-earbuds-ru-x64-eab688e
           path: BatteryHub.exe
           if-no-files-found: error
           retention-days: 7
