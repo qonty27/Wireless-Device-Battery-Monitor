@@ -1622,7 +1622,7 @@ void UpdateWidget() {
         const bool paired = g_earbudMode == earbud_display::Mode::PairAndCase;
         const BatteryComponent unknown;
         // A docked earbud may disappear while the other bud and case still report.
-        if (g_earbudMode != earbud_display::Mode::Single && !offline && (left || right)) {
+        if (!offline && (left || right)) {
             if (!left) left = &unknown;
             if (!right) right = &unknown;
         }
@@ -1637,7 +1637,7 @@ void UpdateWidget() {
             const auto addPart = [&](const BatteryComponent* b, const char* icon) {
                 WidgetItem side = it;
                 side.icon = icon;
-                if (paired && b == box) side.iconFile.clear();
+                if (!paired || b == box) side.iconFile.clear();
                 if (b->percent < 0) side.dim = true;
                 side.percent = b->percent;
                 side.text.clear();  // a level text or runtime estimate describes the pair, not this earbud

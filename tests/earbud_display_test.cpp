@@ -29,5 +29,15 @@ int main() {
     right.percent = 100;
     CHECK(Pair(left, right).full);
     CHECK(!Pair(left, right).charging);
+
+    left = {L"Left", 100, false, false};
+    right = {L"Right", 100, true, false};
+    CHECK(!Pair(left, right).full && !Pair(left, right).charging);
+
+    right.percent = 75;
+    CHECK(Pair({}, right).percent == 75 && Pair({}, right).charging);
+    CHECK(Pair(right, {}).percent == 75 && Pair(right, {}).charging);
+    CHECK(!Pair({}, right).full && !Pair(right, {}).full);
+    CHECK(Pair({L"Left", 0}, {}).percent == 0);
     return 0;
 }

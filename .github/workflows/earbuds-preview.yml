@@ -1,7 +1,7 @@
 name: Earbuds preview
 on:
   push:
-    branches: [build/freebuds-41f9874]
+    branches: [build/freebuds-bc6ff62]
 permissions:
   contents: read
 jobs:
@@ -36,7 +36,7 @@ jobs:
           print("SHA256", hashlib.sha256(exe).hexdigest())
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: BatteryHub-earbuds-ru-x64-41f9874
+          name: BatteryHub-earbuds-ru-x64-bc6ff62
           path: BatteryHub.exe
           if-no-files-found: error
           retention-days: 7
